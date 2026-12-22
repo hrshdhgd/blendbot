@@ -8,6 +8,7 @@ fallback path.
 from __future__ import annotations
 
 import json
+import logging
 import re
 from collections.abc import Callable, Mapping
 from typing import Any
@@ -17,7 +18,8 @@ import httpx
 Provider = Callable[[str], str]
 
 GROQ_URL = "https://api.groq.com/openai/v1/chat/completions"
-DEFAULT_MODEL = "llama-3.3-70b-versatile"
+log = logging.getLogger("blendbot.llm")
+DEFAULT_MODEL = "openai/gpt-oss-120b"  # Groq retires models; override with BLENDBOT_LLM_MODEL
 SYSTEM_PROMPT = "You are a careful assistant. Follow the user's formatting instructions exactly."
 
 _FENCE = re.compile(r"^```(?:json)?\s*(.*?)\s*```$", re.DOTALL)
@@ -79,6 +81,7 @@ class GroqProvider:
             )
             response.raise_for_status()
         except httpx.HTTPStatusError as exc:
+            log.warning("Groq returned HTTP %s for model %s", exc.response.status_code, self.model)
             raise LLMError(f"Groq returned HTTP {exc.response.status_code}") from exc
         try:
             return response.json()["choices"][0]["message"]["content"]

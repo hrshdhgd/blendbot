@@ -96,6 +96,18 @@ def test_groq_http_errors_become_llm_errors():
         provider("hello")
 
 
+def test_groq_http_failures_are_logged_with_status_and_model_but_never_the_key(caplog):
+    import logging
+
+    provider = make_provider(lambda r: httpx.Response(404, json={"error": "model_not_found"}))
+    with caplog.at_level(logging.WARNING, logger="blendbot.llm"):
+        with pytest.raises(llm.LLMError):
+            provider("hello")
+    text = caplog.text
+    assert "404" in text and provider.model in text
+    assert provider.api_key not in text
+
+
 def test_groq_malformed_response_becomes_llm_error():
     provider = make_provider(lambda r: httpx.Response(200, json={"unexpected": True}))
     with pytest.raises(llm.LLMError):
