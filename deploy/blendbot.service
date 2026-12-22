@@ -1,0 +1,19 @@
+# User unit. Install to ~/.config/systemd/user/ and enable lingering so it runs at boot:
+#   loginctl enable-linger $USER
+[Unit]
+Description=blendbot Telegram bot (long polling)
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=%h/blendbot
+EnvironmentFile=%h/.config/blendbot/env
+ExecStart=%h/blendbot/.venv/bin/blendbot
+Restart=on-failure
+RestartSec=10
+MemoryMax=300M
+NoNewPrivileges=true
+
+[Install]
+WantedBy=default.target

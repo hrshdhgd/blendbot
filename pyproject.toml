@@ -20,3 +20,4 @@ testpaths = ["tests"]
 
 [project.scripts]
 blendbot = "blendbot.telegram_bot:main"
+blendbot-backup = "blendbot.backup:main"

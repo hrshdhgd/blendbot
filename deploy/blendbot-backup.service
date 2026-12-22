@@ -1,0 +1,7 @@
+[Unit]
+Description=blendbot nightly SQLite backup
+
+[Service]
+Type=oneshot
+EnvironmentFile=%h/.config/blendbot/env
+ExecStart=%h/blendbot/.venv/bin/blendbot-backup
