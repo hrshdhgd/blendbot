@@ -3,7 +3,7 @@ name = "blendbot"
 version = "0.1.0"
 description = "Private Telegram bot that runs blind whiskey-blend flights and proposes blends from a small flavor-vector engine."
 requires-python = ">=3.11"
-dependencies = []
+dependencies = ["httpx>=0.27", "python-telegram-bot>=21"]
 
 [project.optional-dependencies]
 dev = ["pytest>=8"]
