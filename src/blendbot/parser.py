@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import difflib
 import re
 from dataclasses import dataclass, field
 from typing import Any
@@ -117,6 +118,20 @@ def parse_request(text: str, provider: llm.Provider | None) -> ParsedRequest | N
     return parsed if parsed is not None else parse_rigid(text)
 
 
+FUZZY_CUTOFF = 0.85  # conservative: a wrong silent match is worse than asking
+FUZZY_TIE = 0.04  # a runner-up this close to the best makes the match ambiguous
+
+
+def _close_matches(low: str, known: list[str]) -> list[str]:
+    scored = sorted(
+        ((difflib.SequenceMatcher(None, low, k.lower()).ratio(), k) for k in known), reverse=True
+    )
+    if not scored or scored[0][0] < FUZZY_CUTOFF:
+        return []
+    best = scored[0][0]
+    return [k for score, k in scored if score >= FUZZY_CUTOFF and best - score <= FUZZY_TIE]
+
+
 def resolve_bottles(names: list[str], known: list[str]) -> Resolution:
     out = Resolution()
     for name in names:
@@ -131,5 +146,11 @@ def resolve_bottles(names: list[str], known: list[str]) -> Resolution:
         elif len(partial) > 1:
             out.ambiguous[name] = partial
         else:
-            out.unknown.append(name)
+            close = _close_matches(low, known)
+            if len(close) == 1:
+                out.matched[name] = close[0]
+            elif close:
+                out.ambiguous[name] = close
+            else:
+                out.unknown.append(name)
     return out

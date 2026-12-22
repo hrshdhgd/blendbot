@@ -142,3 +142,36 @@ def test_parse_goal_rejects_everything_else():
     assert parser.parse_goal("tastier") is None
     assert parser.parse_goal("like") is None
     assert parser.parse_goal('smoother "extra"') is None
+
+
+# --- typo tolerance (LLMs and thumbs both misspell bottle names) -----------------------
+
+KNOWN = ["Old Forester", "Buffalo Trace", "Old Grand-Dad", "Ben Nevis 10"]
+
+
+def test_a_single_close_misspelling_resolves_to_the_known_bottle():
+    res = parser.resolve_bottles(["Old Forecaster", "buffalo trce"], KNOWN)
+    assert res.matched == {"Old Forecaster": "Old Forester", "buffalo trce": "Buffalo Trace"}
+    assert not res.unknown and not res.ambiguous
+
+
+def test_a_name_that_is_not_close_to_anything_stays_unknown():
+    res = parser.resolve_bottles(["Pappy Van Winkle"], KNOWN)
+    assert res.unknown == ["Pappy Van Winkle"] and not res.matched
+
+
+def test_a_misspelling_equally_close_to_two_bottles_is_ambiguous_not_guessed():
+    known = ["Old Forester 86", "Old Forester 80"]
+    res = parser.resolve_bottles(["Old Forrester 8"], known)
+    assert not res.matched and not res.unknown
+    assert set(res.ambiguous["Old Forrester 8"]) == set(known)
+
+
+def test_exact_and_partial_matching_still_win_over_fuzzy():
+    res = parser.resolve_bottles(["Ben Nevis"], KNOWN)
+    assert res.matched == {"Ben Nevis": "Ben Nevis 10"}
+
+
+def test_a_different_bottle_with_a_similar_style_name_is_never_fuzzy_matched():
+    res = parser.resolve_bottles(["Old Forester"], ["Old Grand-Dad"])
+    assert res.unknown == ["Old Forester"] and not res.matched and not res.ambiguous
