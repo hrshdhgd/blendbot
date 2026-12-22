@@ -196,6 +196,14 @@ def test_ipv4_flag_reaches_the_groq_client():
 def test_http_libraries_never_log_request_urls_because_they_contain_the_bot_token():
     import logging
 
-    tb.configure_logging()
-    assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
-    assert logging.getLogger("httpcore").getEffectiveLevel() >= logging.WARNING
+    root = logging.getLogger()
+    before = root.level
+    root.setLevel(logging.INFO)  # as the running bot has it; otherwise the check is vacuous
+    try:
+        tb.configure_logging()
+        assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
+        assert logging.getLogger("httpcore").getEffectiveLevel() >= logging.WARNING
+    finally:
+        root.setLevel(before)
+        logging.getLogger("httpx").setLevel(logging.NOTSET)
+        logging.getLogger("httpcore").setLevel(logging.NOTSET)
