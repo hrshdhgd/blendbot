@@ -157,3 +157,34 @@ def test_rating_is_stored_against_its_record(conn):
     assert row["stars"] == 2
     assert row["direction"] == "too_much"
     assert row["excluded_from_eval"] == 0
+
+
+# --- listing -------------------------------------------------------------------
+
+
+def test_latest_bottles_returns_one_current_version_per_name(conn):
+    store.add_bottle(conn, "A", profile(heat=3.0), "llm_guess")
+    store.add_bottle(conn, "A", profile(heat=1.0), "tasted")
+    store.add_bottle(conn, "B", profile(), "tasted")
+    bottles = {b.name: b for b in store.latest_bottles(conn)}
+    assert set(bottles) == {"A", "B"}
+    assert bottles["A"].profile["heat"] == 1.0
+    assert bottles["A"].tier == "measured"
+
+
+def test_latest_bottles_is_empty_on_a_fresh_database(conn):
+    assert store.latest_bottles(conn) == []
+
+
+def test_blend_record_remembers_the_goal_name(conn):
+    bottles = seed(conn)
+    result = rank_blends(bottles, GOAL, CFG)
+    rid = store.create_blend_record(conn, bottles, GOAL, CFG, result, goal_name="smoother")
+    assert store.get_blend_record(conn, rid)["goal"]["name"] == "smoother"
+    assert store.replay(conn, rid) == result  # replay still works with the extra key
+
+
+def test_goal_name_is_optional(conn):
+    bottles = seed(conn)
+    rid = store.create_blend_record(conn, bottles, GOAL, CFG, rank_blends(bottles, GOAL, CFG))
+    assert store.get_blend_record(conn, rid)["goal"].get("name") is None

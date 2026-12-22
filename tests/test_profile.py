@@ -181,3 +181,13 @@ def test_low_confidence_is_empty_for_a_fully_tasted_bottle(conn):
 def test_low_confidence_for_unknown_bottle_is_an_error(conn):
     with pytest.raises(KeyError):
         prof.low_confidence_dims(conn, "ghost")
+
+
+def test_session_index_tracks_progress_and_back():
+    s = prof.ProfileSession("X")
+    assert s.index == 0
+    s.answer(1)
+    s.answer(2)
+    assert s.index == 2
+    s.back()
+    assert s.index == 1

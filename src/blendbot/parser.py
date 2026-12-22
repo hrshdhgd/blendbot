@@ -71,6 +71,18 @@ def parse_rigid(text: str) -> ParsedRequest | None:
         return None
 
 
+def parse_goal(args: str) -> str | None:
+    """Goal-only arguments: empty (balanced), a preset name, or `like "Bottle"`."""
+    tokens = _TOKEN.findall(args or "")
+    if not tokens:
+        return "balanced"
+    if len(tokens) == 1 and tokens[0][1].lower() in GOALS:
+        return tokens[0][1].lower()
+    if len(tokens) == 2 and tokens[0][1].lower() == "like" and tokens[1][0].strip():
+        return f"like:{tokens[1][0].strip()}"
+    return None
+
+
 def _validate(data: Any) -> ParsedRequest:
     if not isinstance(data, dict):
         raise ValueError("expected an object")

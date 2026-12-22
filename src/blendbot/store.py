@@ -132,6 +132,18 @@ def latest_bottle(conn: sqlite3.Connection, name: str) -> Bottle | None:
     return Bottle(name, json.loads(row["profile_json"]), SOURCE_TIER[row["source"]])
 
 
+def latest_bottles(conn: sqlite3.Connection) -> list[Bottle]:
+    """The current version of every bottle, ordered by name."""
+    rows = conn.execute(
+        "SELECT b.name, b.profile_json, b.source FROM bottles b "
+        "JOIN (SELECT name, MAX(version) AS v FROM bottles GROUP BY name) m "
+        "ON b.name = m.name AND b.version = m.v ORDER BY b.name"
+    ).fetchall()
+    return [
+        Bottle(r["name"], json.loads(r["profile_json"]), SOURCE_TIER[r["source"]]) for r in rows
+    ]
+
+
 def bottle_versions(conn: sqlite3.Connection, name: str) -> list[dict]:
     rows = conn.execute(
         "SELECT version, profile_json, source, sigma, created_at FROM bottles "
@@ -153,8 +165,11 @@ def bottle_versions(conn: sqlite3.Connection, name: str) -> list[dict]:
 # --- blend records ------------------------------------------------------------
 
 
-def _goal_to_dict(goal: Goal) -> dict:
-    return {"target": dict(goal.target), "weights": dict(goal.weights)}
+def _goal_to_dict(goal: Goal, name: str | None = None) -> dict:
+    data = {"target": dict(goal.target), "weights": dict(goal.weights)}
+    if name is not None:
+        data["name"] = name
+    return data
 
 
 def _goal_from_dict(data: dict) -> Goal:
@@ -167,6 +182,7 @@ def create_blend_record(
     goal: Goal,
     cfg: EngineConfig,
     result: RankResult,
+    goal_name: str | None = None,
 ) -> int:
     """Snapshot everything the engine used, by value, before a proposal is shown."""
     conn.execute(
@@ -194,7 +210,7 @@ def create_blend_record(
             _now(),
             cfg.hash(),
             bottles_json,
-            json.dumps(_goal_to_dict(goal)),
+            json.dumps(_goal_to_dict(goal, goal_name)),
             proposals_json,
             result.best_single_name,
             result.best_single_score,

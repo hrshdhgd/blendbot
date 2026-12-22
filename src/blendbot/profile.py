@@ -90,6 +90,10 @@ class ProfileSession:
         self._answers: dict[str, int | None] = {}
 
     @property
+    def index(self) -> int:
+        return self._index
+
+    @property
     def done(self) -> bool:
         return self._index >= len(DIMS)
 

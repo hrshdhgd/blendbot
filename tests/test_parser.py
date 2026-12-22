@@ -123,3 +123,22 @@ def test_exact_match_wins_over_partial_matches():
     known = ["Jim Beam", "Jim Beam Black"]
     r = parser.resolve_bottles(["jim beam"], known)
     assert r.matched == {"jim beam": "Jim Beam"}
+
+
+# --- goal-only arguments (e.g. /flight smoother) ---------------------------------
+
+
+def test_parse_goal_defaults_to_balanced():
+    assert parser.parse_goal("") == "balanced"
+    assert parser.parse_goal("   ") == "balanced"
+
+
+def test_parse_goal_accepts_presets_and_reference_bottles():
+    assert parser.parse_goal("Smoother") == "smoother"
+    assert parser.parse_goal('like "Glenfiddich 12"') == "like:Glenfiddich 12"
+
+
+def test_parse_goal_rejects_everything_else():
+    assert parser.parse_goal("tastier") is None
+    assert parser.parse_goal("like") is None
+    assert parser.parse_goal('smoother "extra"') is None
