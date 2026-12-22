@@ -19,6 +19,7 @@ Configuration is read from the environment (keep it in an env file with `chmod 6
 | `BLENDBOT_USER_ID` | yes | your numeric Telegram user id; every other user is ignored |
 | `GROQ_API_KEY` | no | enables LLM parsing and explanations; without it the bot runs in degraded mode (rigid `/blend "A" "B" goal` syntax, template explanations) |
 | `BLENDBOT_LLM_MODEL` | no | overrides the default Groq model |
+| `BLENDBOT_FORCE_IPV4` | no | set to `1` on networks where IPv6 lookups stall (symptom: every Telegram request times out) |
 | `BLENDBOT_DB` | no | SQLite path, default `~/.blendbot/blendbot.db` |
 
 ```

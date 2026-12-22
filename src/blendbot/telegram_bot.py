@@ -14,7 +14,9 @@ from collections.abc import Awaitable, Callable, Mapping, Sequence
 from dataclasses import dataclass
 from pathlib import Path
 
+import httpx
 from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram.request import HTTPXRequest
 from telegram.ext import (
     Application,
     CallbackQueryHandler,
@@ -44,6 +46,7 @@ class Settings:
     db_path: Path
     groq_api_key: str | None
     llm_model: str
+    force_ipv4: bool = False
 
     @property
     def degraded(self) -> bool:
@@ -66,14 +69,42 @@ def load_settings(env: Mapping[str, str]) -> Settings:
         db_path=Path(db) if db else Path.home() / ".blendbot" / "blendbot.db",
         groq_api_key=env.get("GROQ_API_KEY") or None,
         llm_model=env.get("BLENDBOT_LLM_MODEL") or llm.DEFAULT_MODEL,
+        force_ipv4=env.get("BLENDBOT_FORCE_IPV4", "").strip().lower() in {"1", "true", "yes"},
     )
+
+
+def http_transport(settings: Settings, *, sync: bool = False):
+    """A transport pinned to IPv4, or None for the default.
+
+    Some networks (seen on a Raspberry Pi) take ~5 s to fail the IPv6 lookup, which exceeds
+    python-telegram-bot's 5 s connect timeout and makes every request time out.
+    """
+    if not settings.force_ipv4:
+        return None
+    cls = httpx.HTTPTransport if sync else httpx.AsyncHTTPTransport
+    return cls(local_address="0.0.0.0")
+
+
+def configure_logging() -> None:
+    logging.basicConfig(
+        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
+    )
+    # Request URLs contain the bot token; never let them reach the logs.
+    for noisy in ("httpx", "httpcore"):
+        logging.getLogger(noisy).setLevel(logging.WARNING)
 
 
 def build_service(settings: Settings, conn: sqlite3.Connection) -> BlendService:
     json_llm = text_llm = None
     if settings.groq_api_key:
-        json_llm = llm.GroqProvider(settings.groq_api_key, settings.llm_model, json_mode=True)
-        text_llm = llm.GroqProvider(settings.groq_api_key, settings.llm_model, json_mode=False)
+
+        def provider(json_mode: bool) -> llm.GroqProvider:
+            client = httpx.Client(timeout=15.0, transport=http_transport(settings, sync=True))
+            return llm.GroqProvider(
+                settings.groq_api_key, settings.llm_model, client=client, json_mode=json_mode
+            )
+
+        json_llm, text_llm = provider(True), provider(False)
     return BlendService(
         conn, allowed_user_id=settings.user_id, json_llm=json_llm, text_llm=text_llm
     )
@@ -149,7 +180,23 @@ async def _on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
 
 
 def build_application(settings: Settings, service: BlendService) -> Application:
-    app = Application.builder().token(settings.token).build()
+    def request() -> HTTPXRequest:
+        transport = http_transport(settings)
+        return HTTPXRequest(
+            connect_timeout=20.0,
+            read_timeout=20.0,
+            write_timeout=20.0,
+            pool_timeout=20.0,
+            httpx_kwargs={"transport": transport} if transport else None,
+        )
+
+    app = (
+        Application.builder()
+        .token(settings.token)
+        .request(request())
+        .get_updates_request(request())
+        .build()
+    )
     for name in COMMANDS:
         app.add_handler(CommandHandler(name, _command_handler(service, name)))
     app.add_handler(MessageHandler(filters.TEXT & ~filters.COMMAND, _text_handler(service)))
@@ -159,9 +206,7 @@ def build_application(settings: Settings, service: BlendService) -> Application:
 
 
 def main() -> None:
-    logging.basicConfig(
-        level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s"
-    )
+    configure_logging()
     try:
         settings = load_settings(os.environ)
     except SettingsError as exc:

@@ -161,3 +161,41 @@ def test_every_button_the_service_produces_converts_to_telegram_markup():
             tb.to_markup(reply)  # raises if any callback_data is over the limit
     finally:
         conn.close()
+
+
+# --- network quirks seen on the Pi (slow IPv6 lookups) and log hygiene -------------------
+
+def test_ipv4_is_not_forced_unless_asked():
+    assert tb.load_settings(ENV).force_ipv4 is False
+    assert tb.http_transport(tb.load_settings(ENV)) is None
+
+
+@pytest.mark.parametrize("value", ["1", "true", "yes"])
+def test_force_ipv4_flag_is_read_from_the_environment(value):
+    s = tb.load_settings({**ENV, "BLENDBOT_FORCE_IPV4": value})
+    assert s.force_ipv4 is True
+
+
+def test_forced_ipv4_binds_the_http_transport_to_the_v4_wildcard():
+    s = tb.load_settings({**ENV, "BLENDBOT_FORCE_IPV4": "1"})
+    transport = tb.http_transport(s)
+    assert transport is not None
+    assert transport._pool._local_address == "0.0.0.0"
+
+
+def test_ipv4_flag_reaches_the_groq_client():
+    s = tb.load_settings({**ENV, "BLENDBOT_FORCE_IPV4": "1", "GROQ_API_KEY": "k"})
+    conn = store.connect(":memory:")
+    try:
+        svc = tb.build_service(s, conn)
+        assert svc.json_llm._client._transport._pool._local_address == "0.0.0.0"
+    finally:
+        conn.close()
+
+
+def test_http_libraries_never_log_request_urls_because_they_contain_the_bot_token():
+    import logging
+
+    tb.configure_logging()
+    assert logging.getLogger("httpx").getEffectiveLevel() >= logging.WARNING
+    assert logging.getLogger("httpcore").getEffectiveLevel() >= logging.WARNING
