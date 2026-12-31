@@ -12,7 +12,7 @@ from dataclasses import dataclass
 class EngineConfig:
     step: int = 5  # ratio grid step, in percentage points
     min_share: int = 10  # smallest allowed component share
-    max_share: int = 60  # hard cap on any one component
+    max_share: int = 80  # hard cap on any one component (raised from 60 on 2026-12-31)
     margin: float = 0.1  # provisional: blend must beat best single bottle by this much
     top_n: int = 3  # proposals returned
     min_bottles: int = 2

@@ -28,11 +28,17 @@ CFG = EngineConfig()
 # --- ratio grid ---------------------------------------------------------------
 
 
+def test_default_cap_lets_one_bottle_dominate_a_two_bottle_blend():
+    assert CFG.max_share == 80 and CFG.min_share == 10
+    assert max(max(r) for r in ratio_grid(2, CFG)) == 80
+
+
 def test_ratio_grid_two_bottles_respects_cap_and_floor():
     grid = ratio_grid(2, CFG)
     assert (50, 50) in grid
     assert (40, 60) in grid and (60, 40) in grid
-    assert (70, 30) not in grid
+    assert (80, 20) in grid and (20, 80) in grid  # the cap is 80%
+    assert (85, 15) not in grid and (90, 10) not in grid
     assert all(sum(r) == 100 for r in grid)
     assert all(CFG.min_share <= s <= CFG.max_share for r in grid for s in r)
     assert all(s % CFG.step == 0 for r in grid for s in r)
@@ -41,7 +47,8 @@ def test_ratio_grid_two_bottles_respects_cap_and_floor():
 def test_ratio_grid_three_bottles_has_no_share_under_floor():
     grid = ratio_grid(3, CFG)
     assert (60, 30, 10) in grid
-    assert (80, 10, 10) not in grid  # over cap
+    assert (80, 10, 10) in grid  # exactly at the cap
+    assert (85, 10, 5) not in grid  # over cap and under floor
     assert (5, 45, 50) not in grid  # under floor
     assert all(sum(r) == 100 for r in grid)
 

@@ -118,7 +118,7 @@ blends (pure bottles, 50/50 pairs, thirds, centroid) with equal split always inc
 Pure function: bottle vectors and a goal in, ranked blends out.
 
 - **Mixing:** plain weighted average of component vectors.
-- **Score:** weighted distance to the goal vector. A hard cap on any one component (60%).
+- **Score:** weighted distance to the goal vector. A hard cap on any one component (80%; raised from 60% so a 2-bottle blend can differ clearly from an equal split).
 - **Goals:** presets (smoother, smokier, fruitier, sweeter, spicier, balanced) as weighted
   target vectors in config, or "taste like X" (a reference bottle's profile).
 - **Search:** all ratio combinations of 2-4 bottles in 5% steps, each at least 10%.
