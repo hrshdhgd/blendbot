@@ -408,3 +408,71 @@ def test_help_lists_the_commands(conn):
     text = text_of(make(conn).command(USER, "help", ""))
     for cmd in ("/flight", "/profile", "/bottles", "/blend", "/scoreboard", "/history"):
         assert cmd in text
+
+
+# --- guess-then-confirm profiling ---------------------------------------------------------
+
+GUESS = dict(zip(DIMS, [3, 0, 2, 1, 4, 2], strict=True))
+
+
+def llm_returning(payload):
+    calls = []
+
+    def provider(prompt):
+        calls.append(prompt)
+        return payload if isinstance(payload, str) else json.dumps(payload)
+
+    provider.calls = calls
+    return provider
+
+
+def test_profiling_a_new_bottle_offers_the_ai_guess_as_labelled_suggestions(fresh):
+    svc = make(fresh, json_llm=llm_returning(GUESS))
+    first = svc.command(USER, "profile", "Buffalo Trace")
+    text = text_of(first)
+    assert "p:s" in data_of(first)
+    assert f"Suggested guess: {GUESS[DIMS[0]]}" in text
+    assert "AI" in text and "not measurements" in text
+    # The guess is kept, but at a tier the engine will not rank.
+    assert store.latest_bottle(fresh, "Buffalo Trace").tier == "llm_guess"
+
+
+def test_confirming_every_suggestion_saves_the_guess_as_the_users_own_profile(fresh):
+    svc = make(fresh, json_llm=llm_returning(GUESS))
+    svc.command(USER, "profile", "Buffalo Trace")
+    for _ in DIMS:
+        done = svc.callback(USER, "p:s")
+    assert "Saved" in text_of(done)
+    bottle = store.latest_bottle(fresh, "Buffalo Trace")
+    assert bottle.tier == "measured"
+    assert {d: bottle.profile[d] for d in DIMS} == GUESS
+
+
+def test_the_user_can_override_a_suggestion(fresh):
+    svc = make(fresh, json_llm=llm_returning(GUESS))
+    svc.command(USER, "profile", "Buffalo Trace")
+    svc.callback(USER, "p:0")  # overrides the suggested 3 on the first dimension
+    for _ in DIMS[1:]:
+        svc.callback(USER, "p:s")
+    assert store.latest_bottle(fresh, "Buffalo Trace").profile[DIMS[0]] == 0
+
+
+@pytest.mark.parametrize(
+    "provider",
+    [None, llm_returning("garbage"), llm_returning({d: None for d in DIMS})],
+    ids=["no-llm", "unusable-answer", "model-does-not-know-it"],
+)
+def test_without_a_usable_guess_profiling_is_the_plain_manual_flow(fresh, provider):
+    svc = make(fresh, json_llm=provider)
+    first = svc.command(USER, "profile", "Mystery Brew")
+    assert "p:s" not in data_of(first)
+    assert "AI" not in text_of(first)
+    assert store.latest_bottle(fresh, "Mystery Brew") is None  # nothing stored until you answer
+
+
+def test_re_profiling_an_already_tasted_bottle_does_not_ask_the_ai(conn):
+    provider = llm_returning(GUESS)
+    svc = make(conn, json_llm=provider)
+    first = svc.command(USER, "profile", "Hot")
+    assert provider.calls == []
+    assert "p:s" not in data_of(first)

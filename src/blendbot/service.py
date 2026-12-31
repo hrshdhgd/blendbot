@@ -75,6 +75,13 @@ def _shares_text(shares: dict[str, int]) -> str:
     return " + ".join(f"{s}% {n}" for n, s in shares.items())
 
 
+GUESS_NOTE = (
+    "These suggestions are an AI's rough guess about this bottle, not measurements. "
+    "Tap Use if it matches how the whiskey tastes to you, or pick your own score. "
+    "Nothing counts until you finish all six."
+)
+
+
 class BlendService:
     def __init__(
         self,
@@ -188,8 +195,16 @@ class BlendService:
             prefill = {
                 d: None if v is None else int(round(v)) for d, v in existing.profile.items()
             }
+        elif existing is None:
+            prefill = prof.guess_profile(self.json_llm, name)
+            if prefill:
+                # Kept, but at a tier the engine never ranks until you confirm it.
+                prof.save_unconfirmed_guess(self.conn, name, prefill)
         self._profile = prof.ProfileSession(name, prefill)
-        return [self._profile_question()]
+        replies = [self._profile_question()]
+        if prefill:
+            replies.insert(0, Reply(GUESS_NOTE))
+        return replies
 
     def _profile_question(self) -> Reply:
         session = self._profile
@@ -198,7 +213,7 @@ class BlendService:
         lines = [f"{session.bottle_name} — {session.index + 1}/{len(DIMS)}: {explainer.DIM_LABELS[dim]}"]
         lines += [f"{score} = {text}" for score, text in q["anchors"].items()]
         if q["suggested"] is not None:
-            lines.append(f"(Suggested from a guess: {q['suggested']})")
+            lines.append(f"(Suggested guess: {q['suggested']})")
         score_row = [Button(str(s), f"p:{s}") for s in range(5)]
         extra = [Button("Can't tell", "p:x")]
         if session.index > 0:
