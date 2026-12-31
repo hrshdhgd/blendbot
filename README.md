@@ -26,4 +26,4 @@ Configuration is read from the environment (keep it in an env file with `chmod 6
 blendbot        # long polling, no inbound ports
 ```
 
-Commands: `/profile <bottle>`, `/bottles`, `/flight [goal]`, `/blend`, `/scoreboard`, `/history`.
+Commands: `/profile <bottle>` (the AI suggests scores; you confirm or override), `/bottles`, `/flight [goal]`, `/blend`, `/scoreboard`, `/history`.

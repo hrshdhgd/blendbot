@@ -15,7 +15,7 @@ from dataclasses import dataclass
 from pathlib import Path
 
 import httpx
-from telegram import InlineKeyboardButton, InlineKeyboardMarkup, Update
+from telegram import BotCommand, InlineKeyboardButton, InlineKeyboardMarkup, Update
 from telegram.request import HTTPXRequest
 from telegram.ext import (
     Application,
@@ -32,6 +32,16 @@ from blendbot.service import BlendService, Reply
 log = logging.getLogger("blendbot")
 
 COMMANDS = ("start", "help", "bottles", "profile", "blend", "flight", "scoreboard", "history")
+# What Telegram shows when you type "/": (command, short description).
+COMMAND_MENU = (
+    ("profile", "Score a bottle (the AI suggests, you confirm)"),
+    ("bottles", "List your bottles"),
+    ("blend", 'Propose a blend: /blend "Buffalo Trace" "Old Forester" smoother'),
+    ("flight", "Start a blind three-glass tasting"),
+    ("scoreboard", "How the blends are doing so far"),
+    ("history", "Recent blends and your ratings"),
+    ("help", "What this bot does"),
+)
 CALLBACK_DATA_LIMIT = 64  # bytes, imposed by Telegram
 
 
@@ -175,6 +185,11 @@ def _callback_handler(service: BlendService):
     return handler
 
 
+async def register_commands(app: Application) -> None:
+    """Publish the command list so Telegram offers it when you type "/"."""
+    await app.bot.set_my_commands([BotCommand(c, d) for c, d in COMMAND_MENU])
+
+
 async def _on_error(update: object, context: ContextTypes.DEFAULT_TYPE) -> None:
     log.error("unhandled error", exc_info=context.error)
 
@@ -195,6 +210,7 @@ def build_application(settings: Settings, service: BlendService) -> Application:
         .token(settings.token)
         .request(request())
         .get_updates_request(request())
+        .post_init(register_commands)
         .build()
     )
     for name in COMMANDS:

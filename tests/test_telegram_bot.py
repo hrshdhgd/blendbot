@@ -207,3 +207,51 @@ def test_http_libraries_never_log_request_urls_because_they_contain_the_bot_toke
         root.setLevel(before)
         logging.getLogger("httpx").setLevel(logging.NOTSET)
         logging.getLogger("httpcore").setLevel(logging.NOTSET)
+
+
+# --- the "/" command menu ------------------------------------------------------------------
+
+
+def test_menu_lists_every_user_facing_command_with_valid_telegram_fields():
+    import re
+
+    names = [c for c, _ in tb.COMMAND_MENU]
+    assert set(names) == set(tb.COMMANDS) - {"start"}
+    assert len(names) == len(set(names))
+    for name, description in tb.COMMAND_MENU:
+        assert re.fullmatch(r"[a-z0-9_]{1,32}", name)
+        assert 1 <= len(description) <= 256
+
+
+def test_the_menu_is_registered_with_telegram_on_startup():
+    class FakeBot:
+        def __init__(self):
+            self.commands = None
+
+        async def set_my_commands(self, commands):
+            self.commands = commands
+
+    class FakeApp:
+        bot = FakeBot()
+
+    asyncio.run(tb.register_commands(FakeApp()))
+    registered = FakeApp.bot.commands
+    assert [(c.command, c.description) for c in registered] == list(tb.COMMAND_MENU)
+
+
+def test_the_application_registers_the_menu_when_it_starts():
+    settings = tb.load_settings(ENV)
+    conn = store.connect(":memory:")
+    try:
+        app = tb.build_application(settings, tb.build_service(settings, conn))
+        assert app.post_init is tb.register_commands
+    finally:
+        conn.close()
+
+
+def test_the_blend_example_in_the_menu_works_without_an_llm():
+    from blendbot import parser
+
+    description = dict(tb.COMMAND_MENU)["blend"]
+    example = description.split("/blend ", 1)[1]
+    assert parser.parse_rigid(example) is not None
